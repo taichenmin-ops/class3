@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>初三三班 学习情况查询</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --ink:#1d2430; --muted:#6b7585; --line:#e5e9ef;
+  --brand:#2563eb; --brand-soft:#e8efff;
+  --good:#15803d; --good-soft:#dcfce7; --mid:#1d4ed8; --mid-soft:#dbeafe;
+  --warn:#b45309; --warn-soft:#fef3c7; --bad:#b91c1c; --bad-soft:#fee2e2;
+  --gray-soft:#eef1f5;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f141b; --card:#18202a; --ink:#e6eaf0; --muted:#97a2b3; --line:#2a3441;
+  --brand:#6b9bff; --brand-soft:#1c2a45;
+  --good:#4ade80; --good-soft:#14321f; --mid:#93b4ff; --mid-soft:#1c2a45;
+  --warn:#fbbf24; --warn-soft:#3a2c0c; --bad:#f87171; --bad-soft:#3d1818;
+  --gray-soft:#222b36;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+.hidden{display:none!important}
+button{font:inherit;cursor:pointer}
+
+/* 登录 */
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.login-card{width:100%;max-width:380px;background:var(--card);border-radius:16px;padding:28px 22px;
+  box-shadow:0 6px 24px rgba(0,0,0,.06)}
+.login h1{font-size:22px;margin:0 0 4px}
+.login p.sub{color:var(--muted);margin:0 0 22px;font-size:14px}
+.login label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
+.login input[type=text]{width:100%;font-size:18px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;
+  background:var(--bg);color:var(--ink);letter-spacing:1px;outline:none}
+.login input[type=text]:focus{border-color:var(--brand)}
+.remember{display:flex;align-items:center;gap:8px;margin:14px 0 18px;font-size:14px;color:var(--muted)}
+.btn{width:100%;padding:13px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-size:17px;font-weight:600}
+.btn:disabled{opacity:.6}
+.err{color:var(--bad);font-size:14px;min-height:21px;margin-top:10px}
+.tip{color:var(--muted);font-size:12.5px;margin-top:16px;line-height:1.6}
+
+/* 主页 */
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:4px 0 14px}
+.top h2{margin:0;font-size:22px}
+.top .meta{color:var(--muted);font-size:13px}
+.logout{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.tabs{display:flex;gap:6px;background:var(--card);padding:5px;border-radius:12px;margin-bottom:14px;position:sticky;top:8px;z-index:5;
+  box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.tab{flex:1;border:0;background:none;padding:10px 4px;border-radius:9px;color:var(--muted);font-size:15px}
+.tab.on{background:var(--brand);color:#fff;font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px}
+.card h3{margin:0 0 2px;font-size:16.5px}
+.card .date{color:var(--muted);font-size:13px}
+.empty{color:var(--muted);text-align:center;padding:40px 10px}
+
+/* 考试 */
+.exam-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.big{text-align:right}
+.big .num{font-size:30px;font-weight:700;color:var(--brand);line-height:1.1}
+.big .lab{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px}
+.kv{background:var(--gray-soft);border-radius:9px;padding:8px 10px}
+.kv .k{font-size:12px;color:var(--muted)}
+.kv .v{font-size:16px;font-weight:600}
+.v.up{color:var(--good)} .v.down{color:var(--bad)}
+
+/* 作业 */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:12px;padding:12px;text-align:center}
+.stat .n{font-size:24px;font-weight:700}
+.stat .l{font-size:12.5px;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .name{font-size:15px}
+.badge{display:inline-block;min-width:44px;text-align:center;padding:3px 10px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}
+.g-a{background:var(--good-soft);color:var(--good)}
+.g-b{background:var(--mid-soft);color:var(--mid)}
+.g-c{background:var(--warn-soft);color:var(--warn)}
+.g-d{background:var(--bad-soft);color:var(--bad)}
+.g-x{background:var(--gray-soft);color:var(--muted);font-weight:500}
+
+/* 订正 */
+.bar-row{margin-top:10px}
+.bar-lab{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted)}
+.bar-lab b{color:var(--ink)}
+.bar{height:8px;background:var(--gray-soft);border-radius:99px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--good);border-radius:99px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.chip{font-size:13.5px;padding:5px 10px;border-radius:8px;display:inline-flex;gap:5px;align-items:center}
+.chip.ok{background:var(--good-soft);color:var(--good)}
+.chip.no{background:var(--bad-soft);color:var(--bad)}
+.chip.other{background:var(--warn-soft);color:var(--warn)}
+.legend{font-size:12.5px;color:var(--muted);margin-top:10px}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin:20px 0 30px}
+</style>
+</head>
+<body>
+
+<section id="loginView" class="login hidden">
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <h1>初三三班 学习情况查询</h1>
+    <p class="sub">查看考试成绩、数学作业等级与订正情况</p>
+    <label for="idInput">学生身份证号</label>
+    <input type="text" id="idInput" maxlength="18" placeholder="请输入 18 位身份证号" inputmode="text" autocapitalize="characters" spellcheck="false">
+    <label class="remember"><input type="checkbox" id="remember"> 在这台设备上记住登录</label>
+    <button class="btn" id="loginBtn" type="submit">查询</button>
+    <div class="err" id="loginErr"></div>
+    <div class="tip">每位同学只能看到自己的数据。数据经过加密，身份证号不会上传到任何地方。<br>如果在公用电脑上查询，请不要勾选“记住登录”。</div>
+  </form>
+</section>
+
+<section id="mainView" class="hidden">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h2 id="stuName"></h2>
+        <div class="meta" id="updated"></div>
+      </div>
+      <button class="logout" id="logoutBtn">退出</button>
+    </div>
+    <nav class="tabs">
+      <button class="tab on" data-tab="exams">考试成绩</button>
+      <button class="tab" data-tab="homework">作业等级</button>
+      <button class="tab" data-tab="corrections">作业订正</button>
+    </nav>
+    <div id="pane-exams"></div>
+    <div id="pane-homework" class="hidden"></div>
+    <div id="pane-corrections" class="hidden"></div>
+    <div class="foot">如对数据有疑问，请联系数学老师</div>
+  </div>
+</section>
+
+<script>
+(function(){
+"use strict";
+var META = null, ITER = 0, SALT = null;
+var $ = function(id){ return document.getElementById(id); };
+var enc = new TextEncoder();
+
+function b64ToBytes(s){ var b = atob(s), a = new Uint8Array(b.length); for (var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+function bytesToB64(a){ var s=""; for (var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
+function hex(buf){ return Array.prototype.map.call(new Uint8Array(buf), function(x){return ("0"+x.toString(16)).slice(-2);}).join(""); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+function validId(id){
+  if (!/^\d{17}[\dX]$/.test(id)) return false;
+  var w=[7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2], c="10X98765432", s=0;
+  for (var i=0;i<17;i++) s += +id[i]*w[i];
+  return c[s%11] === id[17];
+}
+
+async function derive(id){
+  var base = await crypto.subtle.importKey("raw", enc.encode(id), "PBKDF2", false, ["deriveBits"]);
+  var bits = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:SALT, iterations:ITER}, base, 512));
+  var keyRaw = bits.slice(0,32);
+  var fid = hex(await crypto.subtle.digest("SHA-256", bits.slice(32))).slice(0,32);
+  return {keyRaw:keyRaw, fid:fid};
+}
+
+async function loadData(cred){
+  var r = await fetch("data/" + cred.fid + ".json?v=" + encodeURIComponent(META.updated), {cache:"no-cache"});
+  if (r.status === 404) throw new Error("notfound");
+  if (!r.ok) throw new Error("net");
+  var box = await r.json();
+  var key = await crypto.subtle.importKey("raw", cred.keyRaw, "AES-GCM", false, ["decrypt"]);
+  var plain = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64ToBytes(box.iv)}, key, b64ToBytes(box.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+function store(cred){ try{ localStorage.setItem("stu_cred", JSON.stringify({k:bytesToB64(cred.keyRaw), f:cred.fid, s:META.salt})); }catch(e){} }
+function readStore(){ try{ var o = JSON.parse(localStorage.getItem("stu_cred")); if (o && o.s===META.salt) return {keyRaw:b64ToBytes(o.k), fid:o.f}; }catch(e){} return null; }
+function clearStore(){ try{ localStorage.removeItem("stu_cred"); }catch(e){} }
+
+/* ---------- 渲染 ---------- */
+function fmt(v, key){
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "number"){
+    if (/率/.test(key||"") && v >= 0 && v <= 1) return Math.round(v*1000)/10 + "%";
+    return Math.round(v*100)/100 + "";
+  }
+  return String(v);
+}
+function gradeClass(g){
+  if (g === null || g === undefined || g === "") return "g-d";
+  var s = String(g).trim().toUpperCase();
+  if (/^A/.test(s)) return "g-a";
+  if (/^B/.test(s)) return "g-b";
+  if (/^C/.test(s)) return "g-c";
+  if (/^[DE]/.test(s)) return "g-d";
+  return "g-x";
+}
+function isGrade(g){ return /^[A-E][+\-]?$/i.test(String(g==null?"":g).trim()); }
+
+function renderExams(list){
+  if (!list.length) return '<div class="empty">暂无考试记录</div>';
+  return list.map(function(ex){
+    var bigIdx = -1;
+    ex.fields.forEach(function(f,i){ if (bigIdx<0 && /得分|总分|分数|成绩/.test(f[0]) && typeof f[1]==="number") bigIdx=i; });
+    var big = bigIdx>=0 ? '<div class="big"><div class="num">'+esc(fmt(ex.fields[bigIdx][1], ex.fields[bigIdx][0]))+'</div><div class="lab">'+esc(ex.fields[bigIdx][0])+'</div></div>' : "";
+    var rest = ex.fields.filter(function(_,i){return i!==bigIdx;}).map(function(f){
+      var cls = "";
+      if (/变化|进退/.test(f[0]) && typeof f[1]==="number") cls = f[1]>0?" up":(f[1]<0?" down":"");
+      var val = fmt(f[1], f[0]);
+      if (cls===" up") val = "↑ " + val;
+      if (cls===" down") val = "↓ " + Math.abs(f[1]);
+      return '<div class="kv"><div class="k">'+esc(f[0])+'</div><div class="v'+cls+'">'+esc(val)+'</div></div>';
+    }).join("");
+    return '<div class="card"><div class="exam-head"><div><h3>'+esc(ex.title)+'</h3><div class="date">'+esc(ex.date||"")+'</div></div>'+big+'</div>'+
+      (rest?'<div class="grid">'+rest+'</div>':"")+'</div>';
+  }).join("");
+}
+
+function renderHomework(list){
+  var all = [];
+  list.forEach(function(t){ t.items.forEach(function(it){ all.push(it); }); });
+  if (!all.length) return '<div class="empty">暂无作业记录</div>';
+  var done = all.filter(function(it){ return isGrade(it[1]); }).length;
+  var missing = all.filter(function(it){ return it[1]===null || it[1]===""; }).length;
+  var aCount = all.filter(function(it){ return /^A/i.test(String(it[1]||"").trim()); }).length;
+  var html = '<div class="stats">'+
+    '<div class="stat"><div class="n">'+done+'/'+all.length+'</div><div class="l">已提交并评级</div></div>'+
+    '<div class="stat"><div class="n" style="color:var(--bad)">'+missing+'</div><div class="l">未交 / 未登记</div></div>'+
+    '<div class="stat"><div class="n" style="color:var(--good)">'+aCount+'</div><div class="l">A 档次数</div></div></div>';
+  html += list.map(function(t){
+    var rows = t.items.slice().reverse().map(function(it){
+      var g = it[1];
+      var label = (g===null||g==="") ? "未交" : String(g);
+      return '<div class="row"><span class="name">'+esc(it[0])+'</span><span class="badge '+gradeClass(g)+'">'+esc(label)+'</span></div>';
+    }).join("");
+    return '<div class="card"><h3>'+esc(t.title)+'</h3><div class="date">最新的作业在最上面</div><div style="margin-top:6px">'+rows+'</div></div>';
+  }).join("");
+  return html;
+}
+
+function renderCorrections(list){
+  if (!list.length) return '<div class="empty">暂无订正记录</div>';
+  return list.map(function(w){
+    var bars = w.summary.map(function(s){
+      var pct = (typeof s[1]==="number") ? Math.max(0,Math.min(1,s[1])) : null;
+      if (pct===null) return '<div class="bar-row"><div class="bar-lab"><span>'+esc(s[0])+'</span><b>'+esc(fmt(s[1],s[0]))+'</b></div></div>';
+      return '<div class="bar-row"><div class="bar-lab"><span>'+esc(s[0])+'</span><b>'+esc(fmt(pct,"率"))+'</b></div><div class="bar"><i style="width:'+(pct*100)+'%"></i></div></div>';
+    }).join("");
+    var passed = w.items.filter(function(it){return it[1]===true;}).length;
+    var chips = w.items.map(function(it){
+      if (it[1]===true) return '<span class="chip ok">✓ '+esc(it[0])+'</span>';
+      if (it[1]===false) return '<span class="chip no">✗ '+esc(it[0])+'</span>';
+      return '<span class="chip other">'+esc(it[0])+'：'+esc(it[1])+'</span>';
+    }).join("");
+    return '<div class="card"><h3>'+esc(w.title)+'</h3><div class="date">已过关 '+passed+' / '+w.items.length+' 项</div>'+bars+
+      '<div class="chips">'+chips+'</div><div class="legend">✓ 已订正过关　✗ 尚未过关</div></div>';
+  }).join("");
+}
+
+function show(data){
+  $("stuName").textContent = data.name;
+  $("updated").textContent = "数据更新于 " + data.updated;
+  $("pane-exams").innerHTML = renderExams(data.exams||[]);
+  $("pane-homework").innerHTML = renderHomework(data.homework||[]);
+  $("pane-corrections").innerHTML = renderCorrections(data.corrections||[]);
+  $("loginView").classList.add("hidden");
+  $("mainView").classList.remove("hidden");
+  window.scrollTo(0,0);
+}
+
+document.querySelectorAll(".tab").forEach(function(b){
+  b.addEventListener("click", function(){
+    document.querySelectorAll(".tab").forEach(function(x){ x.classList.toggle("on", x===b); });
+    ["exams","homework","corrections"].forEach(function(t){ $("pane-"+t).classList.toggle("hidden", t!==b.dataset.tab); });
+  });
+});
+
+$("logoutBtn").addEventListener("click", function(){
+  clearStore();
+  $("idInput").value = "";
+  $("mainView").classList.add("hidden");
+  $("loginView").classList.remove("hidden");
+});
+
+$("loginForm").addEventListener("submit", async function(e){
+  e.preventDefault();
+  var id = $("idInput").value.replace(/\s/g,"").toUpperCase();
+  var err = $("loginErr"); err.textContent = "";
+  if (!validId(id)){ err.textContent = "身份证号格式不正确，请检查后重新输入"; return; }
+  var btn = $("loginBtn"); btn.disabled = true; btn.textContent = "正在查询…";
+  try{
+    var cred = await derive(id);
+    var data = await loadData(cred);
+    if ($("remember").checked) store(cred); else clearStore();
+    show(data);
+  }catch(ex){
+    err.textContent = ex.message==="notfound" ? "没有找到该身份证号对应的学生，请确认是否输入正确" : "网络不太稳定，请稍后重试";
+  }finally{
+    btn.disabled = false; btn.textContent = "查询";
+  }
+});
+
+async function init(){
+  if (!window.crypto || !crypto.subtle){
+    $("loginView").classList.remove("hidden");
+    $("loginErr").textContent = "当前浏览器版本过低，请换用手机自带浏览器或微信最新版打开";
+    return;
+  }
+  try{
+    var r = await fetch("meta.json?t=" + Date.now(), {cache:"no-store"});
+    META = await r.json(); ITER = META.iterations; SALT = b64ToBytes(META.salt);
+  }catch(e){
+    $("loginView").classList.remove("hidden");
+    $("loginErr").textContent = "网络不太稳定，请刷新页面重试";
+    return;
+  }
+  var saved = readStore();
+  if (saved){
+    try{ show(await loadData(saved)); return; }catch(e){ clearStore(); }
+  }
+  $("loginView").classList.remove("hidden");
+}
+init();
+})();
+</script>
+</body>
+</html>
