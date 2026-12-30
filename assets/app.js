@@ -31,6 +31,11 @@ var ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  tree: '<path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/>',
+  key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l3 3"/>',
+  box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6M9 14h6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>'
 };
 function icon(n, cls) { return '<svg class="i ' + (cls || "") + '" viewBox="0 0 24 24">' + (ICONS[n] || "") + "</svg>"; }
@@ -76,9 +81,9 @@ var S = { mode: null, cred: null, me: null, classKey: null, honor: [], feed: [],
 
 var NAV_STUDENT = [
   { id: "home", label: "总览", icon: "home" },
-  { id: "exams", label: "考试", icon: "exam" },
+  { id: "exams", label: "成绩", icon: "exam" },
   { id: "homework", label: "作业", icon: "book" },
-  { id: "corrections", label: "订正", icon: "checkc" },
+  { id: "forest", label: "森林", icon: "tree" },
   { id: "board", label: "风采", icon: "spark" }
 ];
 
@@ -93,24 +98,23 @@ async function stampsNow() {
 function latestStamp() {
   try { var s = JSON.parse(S.stamps); return [s[0], s[1]].filter(Boolean).sort().pop() || ""; } catch (e) { return ""; }
 }
-async function loadStudent(cred) {
-  var bust = Date.now();
-  var box = await getJSON("data/" + cred.fid + "/local.json", bust);
-  if (!box) throw new Error("notfound");
-  var local = await openBox(cred.keyRaw, box);
-  var webBox = await getJSON("data/" + cred.fid + "/web.json", bust).catch(function () { return null; });
-  var web = webBox ? await openBox(cred.keyRaw, webBox).catch(function () { return null; }) : null;
-  var ck = b64ToBytes(local.classKey);
+async function api(op, q) {
+  var r, j;
+  try { r = await fetch(window.API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ op: op, token: S.token }, q || {})) }); j = await r.json(); }
+  catch (e) { var n = new Error("网络不太稳定，请稍后重试"); n.code = "net"; throw n; }
+  if (!r.ok) { var x = new Error(j.msg); x.code = j.error; throw x; }
+  return j;
+}
+async function loadStudent(ver) {
+  var d = await api("data", { ver: ver || "" });
+  if (d.same) return null;
+  var ck = b64ToBytes(d.classKey), bust = Date.now();
   var hb = await getJSON("board/honor.json", bust).catch(function () { return null; });
   var fb = await getJSON("board/feed.json", bust).catch(function () { return null; });
-  var exams = (local.exams || []).concat(web && web.exams || []);
-  exams.sort(function (a, b) { return (b.iso || "").localeCompare(a.iso || ""); });
-  return {
-    name: local.name, updated: local.updated, exams: exams, homework: local.homework || [], corrections: local.corrections || [],
-    classKey: ck,
-    honor: hb ? (await openBox(ck, hb).catch(function () { return { boards: [] }; })).boards : [],
-    feed: fb ? (await openBox(ck, fb).catch(function () { return { posts: [] }; })).posts : []
-  };
+  d.classKey = ck; d.homework = d.homework || []; d.corrections = d.corrections || [];
+  d.honor = hb ? (await openBox(ck, hb).catch(function () { return { boards: [] }; })).boards : [];
+  d.feed = fb ? (await openBox(ck, fb).catch(function () { return { posts: [] }; })).posts : [];
+  return d;
 }
 
 /* ================= 图片（加密） ================= */
@@ -186,69 +190,9 @@ function gradeBucket(g) {
   return "X";
 }
 function gradeCls(g) { return { A: "gA", B: "gB", C: "gC", D: "gD", X: "gX", miss: "gD" }[gradeBucket(g)]; }
-function hwItems(d) { var a = []; d.homework.forEach(function (t) { t.items.forEach(function (it) { a.push(it); }); }); return a; }
-function weekRate(w) {
-  var f = w.summary.find(function (s) { return /本周/.test(s[0]); });
-  if (f && typeof f[1] === "number") return f[1];
-  return w.items.length ? w.items.filter(function (i) { return i[1] === true; }).length / w.items.length : 0;
-}
-function totalRate(w) { var f = w.summary.find(function (s) { return /总/.test(s[0]); }); return f && typeof f[1] === "number" ? f[1] : null; }
 function cleanTitle(t) { return String(t).replace(/订正过关$/, "").replace(/\s+/g, " "); }
 
-/* ================= 学生视图 ================= */
-function heroCard(d) {
-  var ex = d.exams[0];
-  if (!ex) return '<div class="card dark hero span-2"><div class="ring-deco"></div><div class="tag-row"><span class="pill y">欢迎</span></div><div><h2>' + esc(d.name) + ' 的学习空间</h2><p class="muted">老师上传考试成绩后会显示在这里。</p></div></div>';
-  var ms = mainScore(ex), st = ex.stats, rk = classRank(ex);
-  var delta = ms && st && typeof ms.v === "number" ? ms.v - st.avg : null;
-  return '<div class="card dark hero span-2"><div class="ring-deco"></div>' +
-    '<div class="tag-row"><span class="pill y">最新考试</span><span class="pill dk">' + esc(ex.subject || "") + " · " + esc(ex.date || "") + "</span>" +
-    (delta != null ? '<span class="pill ' + (delta >= 0 ? "up" : "down") + '">' + (delta >= 0 ? "高于" : "低于") + "班级平均 " + num(Math.abs(delta), 1) + " 分</span>" : "") + "</div>" +
-    '<div class="hero-row"><div><h2>' + esc(ex.title) + "</h2>" +
-    (ms ? '<div class="big-score num">' + esc(num(ms.v)) + "<small>" + esc(ms.key) + "</small></div>" : "") + "</div>" +
-    '<div class="chips">' +
-    (st ? '<div class="chip-stat"><b class="num">' + num(st.avg, 1) + "</b><span>班级平均</span></div>" + '<div class="chip-stat"><b class="num">' + num(st.max) + "</b><span>班级最高</span></div>" : "") +
-    (rk != null ? '<div class="chip-stat"><b class="num">' + esc(rk) + "</b><span>班级排名</span></div>" : "") +
-    "</div></div></div>";
-}
-function correctionRingCard(d) {
-  var w = d.corrections.find(function (w) { return w.items.some(function (i) { return i[1] === true; }); }) || d.corrections[0];
-  if (!w) return '<div class="card accent">' + emptyBox("暂无订正记录", "checkc") + "</div>";
-  var passed = w.items.filter(function (i) { return i[1] === true; }).length;
-  return '<div class="card accent"><div class="card-h"><h3>订正过关</h3><span class="pill">' + esc(cleanTitle(w.title)) + "</span></div>" +
-    '<div class="ring-row">' + ring(weekRate(w), { color: "var(--coral)", track: "rgba(255,255,255,.55)", label: "本周过关率" }) +
-    '<div class="stat-tile"><div class="v num">' + passed + '<span class="muted" style="font-size:16px"> / ' + w.items.length + '</span></div><div class="s">已过关项</div>' +
-    (totalRate(w) != null ? '<div class="s">总过关率 <b style="color:var(--ink)">' + pct(totalRate(w)) + "</b></div>" : "") + "</div></div></div>";
-}
-function homeworkTile(d) {
-  var all = hwItems(d);
-  if (!all.length) return '<div class="card sage">' + emptyBox("暂无作业记录", "book") + "</div>";
-  var graded = all.filter(function (i) { return /^[ABCDE]/.test(gradeBucket(i[1])); }).length;
-  var a = all.filter(function (i) { return gradeBucket(i[1]) === "A"; }).length;
-  var last = all.slice(-4).reverse();
-  return '<div class="card sage stat-tile"><div class="k"><span class="ico">' + icon("book") + "</span>数学作业</div>" +
-    '<div class="v num">' + (graded ? Math.round(a / graded * 100) : 0) + '<span style="font-size:18px">%</span></div><div class="s">A 档率 · 已评级 ' + graded + " / " + all.length + " 次</div>" +
-    '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + last.map(function (i) { return '<span class="grade ' + gradeCls(i[1]) + '">' + esc(i[1] || "未交") + "</span>"; }).join("") + "</div></div>";
-}
-function divergeCard(d, limit) {
-  var rows = d.exams.filter(function (e) { var m = mainScore(e); return m && typeof m.v === "number" && e.stats; }).slice(0, limit || 99);
-  if (!rows.length) return "";
-  var mx = Math.max.apply(null, rows.map(function (e) { return Math.abs(mainScore(e).v - e.stats.avg); })) || 1;
-  return '<div class="card"><div class="card-h"><h3>与班级平均分的差距</h3><span class="link">每次考试满分不同，这样比较更公平</span></div><div class="diverge">' +
-    rows.map(function (e) {
-      var df = mainScore(e).v - e.stats.avg, w = Math.abs(df) / mx * 50;
-      return '<div class="dv-row"><span class="nm" title="' + esc(e.title) + '">' + esc(e.title) + '</span><div class="dv-track"><div class="dv-fill ' + (df >= 0 ? "pos" : "neg") + '" style="width:' + w + '%"></div></div>' +
-        '<span class="d num" style="color:' + (df >= 0 ? "var(--good)" : "var(--bad)") + '">' + (df >= 0 ? "+" : "−") + num(Math.abs(df), 1) + "</span></div>";
-    }).join("") + '</div><div class="legend"><span><i style="background:var(--sage)"></i>高于平均</span><span><i style="background:var(--coral)"></i>低于平均</span></div></div>';
-}
-function correctionHabits(d, limit) {
-  var ws = d.corrections.slice(0, limit || 99);
-  if (!ws.length) return emptyBox("暂无订正记录", "checkc");
-  return ws.map(function (w) {
-    var p = w.items.filter(function (i) { return i[1] === true; }).length;
-    return '<div class="habit"><div class="t"><b>' + esc(cleanTitle(w.title)) + "</b><span>" + esc(w.date) + " 起</span></div>" + segs(w.items) + '<span class="n num">' + p + "/" + w.items.length + "</span></div>";
-  }).join("");
-}
+/* ================= 班级风采 ================= */
 function boardPreview(d, n) {
   var posts = d.feed.slice(0, n || 3), hb = d.honor[0];
   var me = d.name;
@@ -257,15 +201,6 @@ function boardPreview(d, n) {
     (posts.length ? posts.map(function (p) {
       return '<div class="mini-post" data-go="board"><div class="th">' + (p.images && p.images[0] ? '<img data-img="' + esc(p.images[0].id) + '" data-thumb alt="">' : icon("photo")) + "</div><div><b>" + esc(p.title) + "</b><span>" + esc(p.tag || "") + " · " + esc(p.date || "") + "</span></div></div>";
     }).join("") : (hb ? "" : emptyBox("老师还没有发布班级动态", "photo")));
-}
-
-function viewHome(d) {
-  return '<div class="grid g-3">' + heroCard(d) + correctionRingCard(d) +
-    homeworkTile(d) +
-    '<div class="card span-2"><div class="card-h"><h3>订正打卡</h3><button class="link" data-go="corrections">查看全部 ' + icon("arrow") + "</button></div>" + correctionHabits(d, 3) + "</div>" +
-    (divergeCard(d, 5) ? '<div class="span-all">' + divergeCard(d, 5) + "</div>" : "") +
-    '<div class="card span-all tablet-only"><div class="card-h"><h3>班级风采</h3><button class="link" data-go="board">更多 ' + icon("arrow") + "</button></div>" + boardPreview(d, 2) + "</div>" +
-    "</div>";
 }
 
 function examCard(ex) {
@@ -299,77 +234,6 @@ function kvGrid(fields) {
     return '<div class="kv"><div class="k">' + esc(f[0]) + '</div><div class="v num' + cls + '">' + esc(v) + "</div></div>";
   }).join("") + "</div>";
 }
-function viewExams(d) {
-  if (!d.exams.length) return '<div class="card">' + emptyBox("暂无考试记录", "exam") + "</div>";
-  return (divergeCard(d) ? divergeCard(d) : "") + '<div class="section-title">全部考试 <span class="pill">' + d.exams.length + " 次</span></div>" +
-    '<div class="grid g-2">' + d.exams.map(examCard).join("") + "</div>";
-}
-
-function viewHomework(d) {
-  var all = hwItems(d);
-  if (!all.length) return '<div class="card">' + emptyBox("暂无作业记录", "book") + "</div>";
-  var cnt = { A: 0, B: 0, C: 0, D: 0, X: 0, miss: 0 };
-  all.forEach(function (i) { cnt[gradeBucket(i[1])]++; });
-  var parts = [
-    { k: "A 档", n: cnt.A, color: "var(--good)" }, { k: "B 档", n: cnt.B, color: "var(--lav)" },
-    { k: "C 档", n: cnt.C, color: "var(--accent)" }, { k: "D/E 档", n: cnt.D, color: "var(--coral)" },
-    { k: "未交", n: cnt.miss, color: "var(--bad)" }, { k: "其他", n: cnt.X, color: "var(--muted)" }
-  ].filter(function (p) { return p.n; });
-  var graded = cnt.A + cnt.B + cnt.C + cnt.D;
-  var dist = '<div class="dist">' + parts.map(function (p) {
-    return '<div class="dist-row"><i style="background:' + p.color + '"></i><span style="width:52px">' + p.k + '</span><div class="bar"><span style="width:' + (p.n / all.length * 100) + "%;background:" + p.color + '"></span></div><b class="num">' + p.n + "</b></div>";
-  }).join("") + "</div>";
-  var html = '<div class="grid g-2">' +
-    '<div class="card"><div class="card-h"><h3>等级分布</h3><span class="pill">共 ' + all.length + ' 次</span></div><div class="donut-wrap">' + donut(parts, graded + "/" + all.length, "已评级") + dist + "</div></div>" +
-    '<div class="grid g-2 keep">' +
-    '<div class="card sage stat-tile"><div class="k"><span class="ico">' + icon("star") + '</span>A 档</div><div class="v num">' + cnt.A + '</div><div class="s">占已评级 ' + (graded ? Math.round(cnt.A / graded * 100) : 0) + "%</div></div>" +
-    '<div class="card accent stat-tile"><div class="k"><span class="ico">' + icon("check") + '</span>已提交</div><div class="v num">' + (all.length - cnt.miss) + '</div><div class="s">共 ' + all.length + " 次作业</div></div>" +
-    '<div class="card lav stat-tile span-all"><div class="k"><span class="ico">' + icon("clock") + '</span>最近 6 次</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
-    all.slice(-6).reverse().map(function (i) { return '<span class="grade ' + gradeCls(i[1]) + '">' + esc(i[1] || "未交") + "</span>"; }).join("") + "</div></div>" +
-    "</div></div>";
-  d.homework.forEach(function (t) {
-    html += '<div class="section-title">' + esc(t.title) + ' <span class="pill">最新在上</span></div><div class="card"><div class="hw-list">' +
-      t.items.map(function (it, i) { return { it: it, i: i }; }).reverse().map(function (o) {
-        var name = String(o.it[0]).replace(/[（(](.*?)[）)]/, ""), tag = (String(o.it[0]).match(/[（(](.*?)[）)]/) || [])[1];
-        return '<div class="hw-item"><span class="hw-idx num">' + (o.i + 1) + '</span><div class="t"><b>' + esc(name) + "</b>" + (tag ? "<span>" + esc(tag) + "</span>" : "") + '</div><span class="grade ' + gradeCls(o.it[1]) + '">' + esc(o.it[1] || "未交") + "</span></div>";
-      }).join("") + "</div></div>";
-  });
-  return html;
-}
-
-function viewCorrections(d) {
-  var ws = d.corrections;
-  if (!ws.length) return '<div class="card">' + emptyBox("暂无订正记录", "checkc") + "</div>";
-  var allItems = []; ws.slice().reverse().forEach(function (w) { w.items.forEach(function (i) { allItems.push(i); }); });
-  var passedAll = allItems.filter(function (i) { return i[1] === true; }).length;
-  var mxItems = Math.max.apply(null, ws.map(function (w) { return w.items.length; })) || 1;
-  var bars = '<div class="bars">' + ws.slice(0, 8).reverse().map(function (w, i, arr) {
-    var p = w.items.filter(function (x) { return x[1] === true; }).length;
-    return '<div class="bar-col"><div class="bar-track" style="height:' + (w.items.length / mxItems * 100) + '%"><div class="bar-fill' + (i === arr.length - 1 ? " hi" : "") + '" style="height:' + (w.items.length ? p / w.items.length * 100 : 0) + '%">' +
-      '<span class="bar-tip num">' + p + "/" + w.items.length + '</span></div></div><span class="bar-lab">' + esc(w.date) + "</span></div>";
-  }).join("") + "</div>";
-  var html = '<div class="grid g-3">' +
-    '<div class="card dark"><div class="card-h"><h3>累计订正</h3><span class="pill dk">' + ws.length + ' 周</span></div><div class="ring-row">' +
-    ring(allItems.length ? passedAll / allItems.length : 0, { color: "var(--accent)", track: "var(--dark-2)", label: "累计过关率" }) +
-    '<div class="stat-tile"><div class="v num" style="color:var(--on-dark)">' + passedAll + '<span style="font-size:16px;color:var(--on-dark-muted)"> / ' + allItems.length + '</span></div><div class="s" style="color:var(--on-dark-muted)">累计过关项</div></div></div>' +
-    '<div class="cal" style="margin-top:16px">' + allItems.map(function (i, k) { return "<i" + (i[1] === true ? ' class="on"' : "") + ' title="' + esc(i[0]) + '">' + (k + 1) + "</i>"; }).join("") + "</div></div>" +
-    '<div class="card span-2"><div class="card-h"><h3>每周过关情况</h3><span class="link">黄色为最近一周</span></div>' + bars + "</div></div>";
-  html += '<div class="section-title">逐周明细</div><div class="grid g-2">' + ws.map(function (w) {
-    var p = w.items.filter(function (i) { return i[1] === true; }).length;
-    var wr = weekRate(w), tr = totalRate(w);
-    return '<div class="card week"><div class="week-h"><div><h3>' + esc(cleanTitle(w.title)) + '</h3><span class="muted" style="font-size:13px">已过关 ' + p + " / " + w.items.length + " 项</span></div>" +
-      '<span class="pill ' + (p === w.items.length && p ? "up" : "") + '">' + (p === w.items.length && p ? "全部过关" : pct(wr)) + "</span></div>" +
-      '<div class="week-bars"><div class="pbar"><div class="l"><span>本周过关率</span><b>' + pct(wr) + '</b></div><div class="t"><span style="width:' + wr * 100 + '%"></span></div></div>' +
-      (tr != null ? '<div class="pbar"><div class="l"><span>总过关率</span><b>' + pct(tr) + '</b></div><div class="t"><span style="width:' + tr * 100 + '%;background:var(--lav)"></span></div></div>' : "") + "</div>" +
-      '<div class="tiles">' + w.items.map(function (it) {
-        if (it[1] === true) return '<div class="tile ok"><span class="mk">' + icon("check") + "</span><span>" + esc(it[0]) + "</span></div>";
-        if (it[1] === false) return '<div class="tile"><span class="mk"></span><span>' + esc(it[0]) + "</span></div>";
-        return '<div class="tile other"><span class="mk">!</span><span>' + esc(it[0]) + "：" + esc(it[1]) + "</span></div>";
-      }).join("") + "</div></div>";
-  }).join("") + "</div>";
-  return html;
-}
-
 function postHTML(p) {
   var ims = p.images || [], n = Math.min(ims.length, 4);
   var ph = n ? '<div class="ph n' + n + '">' + ims.slice(0, n).map(function (im, i) {
@@ -391,12 +255,12 @@ function viewBoard(d) {
 function asideHTML(d) {
   return '<div class="card dark"><div class="card-h"><h3>班级风采</h3><button class="link" data-go="board" style="color:var(--on-dark-muted)">更多 ' + icon("arrow") + "</button></div>" +
     '<div style="color:var(--ink)">' + boardPreview(d, 3) + "</div></div>" +
-    '<div class="card lav"><div class="card-h"><h3>实时同步</h3><span class="live"></span></div><p class="note" style="margin:0">老师更新成绩、作业或订正后，本页面会在 1～2 分钟内自动刷新，无需手动操作。</p></div>';
+    '<div class="card lav"><div class="card-h"><h3>实时同步</h3><span class="live"></span></div><p class="note" style="margin:0">老师更新成绩、作业或订正后，这里大约半分钟内自动刷新。</p></div>';
 }
 
 /* ================= 外壳 / 路由 ================= */
-var VIEWS = { home: viewHome, exams: viewExams, homework: viewHomework, corrections: viewCorrections, board: viewBoard };
-var TITLES = { home: null, exams: "考试成绩", homework: "数学作业", corrections: "作业订正", board: "班级风采" };
+var F = window.Family, VIEWS = { home: F.home, exams: F.exams, homework: F.homework, forest: F.forest, board: viewBoard };
+var TITLES = { home: null, exams: "考试成绩", homework: "作业和订正", forest: "订正森林", board: "班级风采" };
 
 function navHTML(items) {
   return items.map(function (n) {
@@ -422,9 +286,9 @@ function render() {
     $("aside").innerHTML = asideHTML(S.me);
   }
   $("view").innerHTML = view;
-  $("stampText").textContent = S.mode === "teacher" ? window.Teacher.stamp() : "数据更新于 " + (latestStamp() || (S.me && S.me.updated) || "");
+  $("stampText").textContent = S.mode === "teacher" ? window.Teacher.stamp() : "数据更新于 " + (S.me && S.me.updated || "");
   hydrateImages();
-  if (S.mode === "teacher" && window.Teacher.after) window.Teacher.after(S.view);
+  if (S.mode === "teacher") { if (window.Teacher.after) window.Teacher.after(S.view); } else F.after(S.view, S.me);
 }
 function go(v) {
   S.view = v; delete S.dots[v]; render();
@@ -449,29 +313,33 @@ function setProfile(name, who) {
 
 /* ================= 自动刷新 ================= */
 function sigOf(d) {
-  return { exams: JSON.stringify(d.exams), homework: JSON.stringify(d.homework), corrections: JSON.stringify(d.corrections), board: JSON.stringify([d.honor, d.feed]) };
+  return { exams: JSON.stringify([d.exams, d.scores]), homework: JSON.stringify(d.homework), corrections: JSON.stringify(d.corrections), board: JSON.stringify([d.honor, d.feed]) };
 }
 async function poll() {
   if (S.mode !== "student" || document.hidden) return;
   try {
-    var st = await stampsNow();
-    if (st === S.stamps) return;
-    var d = await loadStudent(S.cred);
+    var d = await loadStudent(S.me.ver);
+    if (S.view === "forest" || S.view === "home") F.pull();
+    if (!d) return;
     var ns = sigOf(d), changed = [];
-    Object.keys(ns).forEach(function (k) { if (S.sig[k] !== ns[k]) { changed.push(k); if (k !== S.view) S.dots[k] = 1; } });
-    S.stamps = st; S.me = d; S.classKey = d.classKey; S.sig = ns;
+    Object.keys(ns).forEach(function (k) { if (S.sig[k] !== ns[k]) { changed.push(k); var at = k === "corrections" ? "homework" : k; if (at !== S.view) S.dots[at] = 1; } });
+    S.me = d; S.classKey = d.classKey; S.sig = ns;
     if (changed.length) {
       if (changed.indexOf("exams") >= 0 || changed.indexOf("homework") >= 0 || changed.indexOf("corrections") >= 0) S.dots.home = S.view !== "home" ? 1 : 0;
-      toast("老师刚刚更新了" + changed.map(function (k) { return { exams: "考试成绩", homework: "作业等级", corrections: "订正情况", board: "班级风采" }[k]; }).join("、"));
+      toast("老师刚刚更新了" + changed.map(function (k) { return { exams: "考试成绩", homework: "作业情况", corrections: "订正情况", board: "班级风采" }[k]; }).join("、"));
     }
     render();
-  } catch (e) { /* 网络波动，下次再试 */ }
+  } catch (e) { if (e.code === "login" || e.code === "must") logout(); }
 }
-setInterval(poll, 45000);
-document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+// 云开发免费版按分钟扣额度：看着页面时按 config.js 里的 REFRESH_MIN 分钟更新一次，15 分钟没动就停；切回来隔了 2 分钟以上才更新；随时可点右上角手动更新
+let lastPoll = Date.now(), lastTouch = Date.now();
+function autoPoll(gap) { if (document.hidden || Date.now() - lastPoll < gap) return; lastPoll = Date.now(); poll(); }
+["pointerdown", "keydown", "scroll"].forEach(function (k) { document.addEventListener(k, function () { const back = Date.now() - lastTouch > 900000; lastTouch = Date.now(); if (back) autoPoll(120000); }, { passive: true, capture: true }); });
+setInterval(function () { if (Date.now() - lastTouch < Math.max(900000, (window.REFRESH_MIN || 5) * 60000 + 60000)) autoPoll((window.REFRESH_MIN || 5) * 60000); }, 30000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) { lastTouch = Date.now(); autoPoll(120000); } });
 $("refreshBtn").onclick = async function () {
   if (S.mode === "teacher") { window.Teacher.refresh(); return; }
-  S.stamps = ""; await poll(); toast("已是最新数据");
+  await poll(); toast("已是最新数据");
 };
 
 /* ================= 登录 ================= */
@@ -487,27 +355,33 @@ function validId(id) {
   return c[s % 11] === id[17];
 }
 
-var loginMode = "student";
-$("modeSeg").addEventListener("click", function (e) {
-  var b = e.target.closest("button"); if (!b) return;
-  loginMode = b.getAttribute("data-mode");
-  document.querySelectorAll("#modeSeg button").forEach(function (x) { x.classList.toggle("on", x === b); });
-  $("studentFields").classList.toggle("hidden", loginMode !== "student");
-  $("teacherFields").classList.toggle("hidden", loginMode !== "teacher");
-  $("loginTitle").textContent = loginMode === "student" ? "欢迎回来" : "老师登录";
-  $("loginSub").textContent = loginMode === "student" ? "请输入学生的 18 位身份证号" : "使用手机号和密码登录";
-  $("loginFine").innerHTML = loginMode === "student" ? "每位同学只能看到自己的数据，数据全程加密。<br>在公用设备上请不要勾选“记住登录”。" : "老师账号可以上传考试成绩、发布班级风采。<br>关闭浏览器标签页后需要重新登录。";
+var loginMode = "student", setting = false;
+var TIPS = { student: ["欢迎回来", "学生登录，用自己的身份证号", "学生和家长各用各的密码，互不相通。<br>忘了密码，请联系老师重置。"],
+  parent: ["家长您好", "家长登录，用孩子的身份证号", "家长账号只能看孩子的情况，不能替孩子操作森林。<br>忘了密码，请联系老师重置。"],
+  teacher: ["老师登录", "使用手机号和密码登录", "老师账号可以上传考试成绩、发布班级风采。<br>关闭浏览器标签页后需要重新登录。"] };
+function setLogin(m, isNew) {
+  loginMode = m; setting = !!isNew;
+  document.querySelectorAll("#modeSeg button").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-mode") === m); });
+  $("modeSeg").classList.toggle("hidden", setting);
+  $("studentFields").classList.toggle("hidden", m === "teacher" || setting);
+  $("teacherFields").classList.toggle("hidden", m !== "teacher");
+  $("newFields").classList.toggle("hidden", !setting);
+  $("loginTitle").textContent = setting ? "设置新密码" : TIPS[m][0];
+  $("loginSub").textContent = setting ? "第一次登录" + (m === "parent" ? "家长" : "学生") + "账号，请先换一个自己的密码" : TIPS[m][1];
+  $("loginFine").innerHTML = setting ? (m === "parent" ? "这个密码请不要告诉孩子。" : "这个密码只有自己知道就好。") + "<br>以后登录都用新密码。" : TIPS[m][2];
+  $("loginBtnText").textContent = setting ? "保存并进入" : "进入";
   $("loginErr").textContent = "";
-});
-
-async function enterStudent(cred) {
-  var d = await loadStudent(cred);
-  S.mode = "student"; S.cred = cred; S.me = d; S.classKey = d.classKey; S.sig = sigOf(d);
-  S.stamps = await stampsNow();
-  S.view = "home";
-  setProfile(d.name, "学生");
-  showApp();
 }
+$("modeSeg").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) setLogin(b.getAttribute("data-mode")); });
+
+async function enterStudent() {
+  var d = await loadStudent();
+  S.mode = "student"; S.me = d; S.classKey = d.classKey; S.sig = sigOf(d); S.view = "home";
+  document.body.setAttribute("data-role", d.role);
+  setProfile(d.name, d.role === "parent" ? "家长" : "学生");
+  showApp(); F.pull();
+}
+function keepToken(t, keep) { S.token = t; store("fam", keep ? t : null); sstore("fam", keep ? null : t); }
 async function loadTeacherJS() {
   if (window.Teacher) return;
   await new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = "assets/teacher.js?v=" + (META.v || Date.now()); s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
@@ -528,27 +402,39 @@ function showApp() {
   render();
 }
 function logout() {
-  store("stu_cred", null); sstore("tch", null);
+  store("stu_cred", null); store("fam", null); sstore("fam", null); sstore("tch", null);
   location.reload();
 }
 $("logoutBtn").onclick = logout;
-$("topAvatar").onclick = function () { if (confirm("要退出登录吗？")) logout(); };
+$("topAvatar").onclick = $("sideAvatar").onclick = function () { if (S.mode === "teacher") { if (confirm("要退出登录吗？")) logout(); } else F.account(); };
 
 $("loginForm").addEventListener("submit", async function (e) {
   e.preventDefault();
   var err = $("loginErr"); err.textContent = "";
   var btn = $("loginBtn"), txt = $("loginBtnText");
   try {
-    if (loginMode === "student") {
-      var id = $("idInput").value.replace(/\s/g, "").toUpperCase();
+    if (setting) {
+      var p1 = $("np1").value, p2 = $("np2").value;
+      if (p1.length < 6) { err.textContent = "密码要 6 位以上"; return; }
+      if (p1 !== p2) { err.textContent = "两次输入的不一样"; return; }
+      btn.disabled = true; txt.textContent = "正在保存…";
+      keepToken((await api("password", { pw: p1, keep: $("remember").checked })).token, $("remember").checked);
+      $("np1").value = $("np2").value = "";
+      await enterStudent();
+    } else if (loginMode !== "teacher") {
+      var id = $("idInput").value.replace(/\s/g, "").toUpperCase(), sp = $("spInput").value;
       if (!validId(id)) { err.textContent = "身份证号格式不正确，请检查后重新输入"; return; }
+      if (!sp) { err.textContent = "请输入密码"; return; }
       btn.disabled = true; txt.textContent = "正在验证…";
-      var cred = await derive(id);
-      await enterStudent(cred);
-      if ($("remember").checked) store("stu_cred", { k: bytesToB64(cred.keyRaw), f: cred.fid, s: META.salt });
+      var got = await api("login", { role: loginMode, id: id, pw: sp, keep: $("remember").checked });
+      $("spInput").value = "";
+      if (got.must) { S.token = got.token; setLogin(loginMode, true); return; }
+      keepToken(got.token, $("remember").checked);
+      await enterStudent();
     } else {
       var phone = $("phoneInput").value.replace(/\D/g, ""), pw = $("pwInput").value;
       if (!phone || !pw) { err.textContent = "请输入手机号和密码"; return; }
+      if (!META) { err.textContent = "网络不太稳定，请刷新页面重试"; return; }
       btn.disabled = true; txt.textContent = "正在验证…";
       var tc = await derive("T:" + phone + ":" + pw);
       await enterTeacher(tc);
@@ -557,9 +443,9 @@ $("loginForm").addEventListener("submit", async function (e) {
     }
   } catch (ex) {
     err.textContent = ex.message === "notfound"
-      ? (loginMode === "student" ? "没有找到该身份证号对应的学生，请确认是否输入正确" : "手机号或密码不正确")
-      : "网络不太稳定，请稍后重试";
-  } finally { btn.disabled = false; txt.textContent = "进入"; }
+      ? "手机号或密码不正确" : ex.code ? ex.message : "网络不太稳定，请稍后重试";
+    if (setting && ex.code === "login") setLogin(loginMode);
+  } finally { btn.disabled = false; txt.textContent = setting ? "保存并进入" : "进入"; }
 });
 
 /* ================= 启动 ================= */
@@ -569,21 +455,23 @@ async function init() {
     $("loginErr").textContent = "当前浏览器版本过低，请用手机自带浏览器或最新版微信打开";
     return;
   }
-  try { META = await getJSON("meta.json"); } catch (e) { }
-  if (!META) { $("loginView").classList.remove("hidden"); $("loginErr").textContent = "网络不太稳定，请刷新页面重试"; return; }
+  META = await getJSON("meta.json").catch(function () { return null; });      // 只有老师登录要用
   var t = sload("tch");
   if (t) { try { await enterTeacher({ keyRaw: b64ToBytes(t.k), fid: t.f }); return; } catch (e) { sstore("tch", null); } }
-  var s = load("stu_cred");
-  if (s && s.s === META.salt) { try { await enterStudent({ keyRaw: b64ToBytes(s.k), fid: s.f }); return; } catch (e) { store("stu_cred", null); } }
+  setLogin("student");
+  S.token = sload("fam") || load("fam");
+  if (S.token) { try { await enterStudent(); return; } catch (e) { if (e.code === "login" || e.code === "must") { store("fam", null); sstore("fam", null); } else $("loginErr").textContent = "网络不太稳定，请刷新页面重试"; S.token = null; } }
   $("loginView").classList.remove("hidden");
 }
 
 /* 给老师端用的公共接口 */
 window.App = {
+  api: api, segs: segs, donut: donut, greet: greet, boardPreview: boardPreview, keepToken: keepToken, logout: logout,
   S: S, $: $, esc: esc, num: num, pct: pct, icon: icon, toast: toast, render: render, go: go, getJSON: getJSON,
   openBox: openBox, sealBox: sealBox, sealBin: sealBin, b64ToBytes: b64ToBytes, bytesToB64: bytesToB64,
   ring: ring, emptyBox: emptyBox, postHTML: postHTML, viewBoard: viewBoard, hydrateImages: hydrateImages, imgCache: imgCache,
   cleanTitle: cleanTitle, examCard: examCard
 };
+window.Family.use(window.App);
 init();
 })();

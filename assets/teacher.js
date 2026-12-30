@@ -245,19 +245,8 @@ function parseSheet(wb, name) {
   return out;
 }
 
-async function rebuildWebFiles(exams) {
-  var changes = [];
-  for (var i = 0; i < T.roster.length; i++) {
-    var r = T.roster[i], key = A.b64ToBytes(r.key);
-    var mine = exams.filter(function (e) { return e.rows[r.name]; }).map(function (e) {
-      return { title: e.title, subject: e.subject, iso: e.iso, date: e.date, stats: e.stats, src: "web",
-        fields: e.cols.map(function (c, j) { return [c, e.rows[r.name][j]]; }) };
-    });
-    changes.push({ path: "data/" + r.fid + "/web.json", text: JSON.stringify(await A.sealBox(key, { exams: mine })) });
-  }
-  changes.push({ path: "admin/exams.json", text: JSON.stringify(await A.sealBox(ADMIN_KEY(), { exams: exams })) });
-  changes.push(stampChange());
-  return changes;
+async function rebuildWebFiles(exams) {      // 只存一份老师密钥加密的原始成绩；老师电脑的自动同步会把它并进家长学生端
+  return [{ path: "admin/exams.json", text: JSON.stringify(await A.sealBox(ADMIN_KEY(), { exams: exams })) }, stampChange()];
 }
 async function publishExam() {
   var d = T.draft; if (T.busy || !d) return;
@@ -284,7 +273,7 @@ async function runPublish(newExams, msg, onDone) {
     var changes = await rebuildWebFiles(newExams);
     await commit(changes, msg, function (p) { if (bar) bar.firstChild.style.width = Math.max(5, p * 100) + "%"; });
     T.exams = newExams; onDone && onDone();
-    A.toast("已发布！家长端约 1～2 分钟内自动更新");
+    A.toast("已保存！您的电脑开着时，家长学生端约 5～10 分钟后更新");
     A.render();
   } catch (e) {
     if (m) m.innerHTML = '<span class="bad-msg">' + errText(e) + "</span>"; else A.toast("操作失败，请重试");
@@ -445,8 +434,8 @@ window.Teacher = {
   aside: function () {
     return '<div class="card dark"><div class="card-h"><h3>数据怎么更新</h3></div><div class="note" style="color:var(--on-dark-muted)">' +
       "<b style=\"color:var(--on-dark)\">作业 · 订正 · 周测</b><br>在电脑上改 Excel 并保存，「自动同步」约 1 分钟内上传。<br><br>" +
-      "<b style=\"color:var(--on-dark)\">网页上传考试</b><br>在任何电脑上登录老师账号即可上传，不需要那台电脑开机。<br><br>" +
-      "<b style=\"color:var(--on-dark)\">家长端</b><br>页面开着时每 45 秒检查一次，有新内容会弹出提示并自动刷新。</div></div>" +
+      "<b style=\"color:var(--on-dark)\">网页上传考试</b><br>在任何电脑上登录老师账号即可上传；您自己的电脑开着时，会把成绩并进家长学生端。<br><br>" +
+      "<b style=\"color:var(--on-dark)\">家长端</b><br>页面开着时每 5 分钟检查一次，也可以点右上角立即刷新。</div></div>" +
       '<div class="card accent"><div class="card-h"><h3>班级风采</h3><button class="link" data-go="t-board">发布 ' + icon("arrow") + "</button></div>" +
       (T.feed.length ? T.feed.slice(0, 3).map(function (p) { return '<div class="mini-post" data-go="board"><div class="th">' + (p.images[0] ? '<img data-img="' + esc(p.images[0].id) + '" data-thumb alt="">' : icon("photo")) + "</div><div><b>" + esc(p.title) + "</b><span>" + esc(p.tag) + " · " + esc(p.date) + "</span></div></div>"; }).join("") : '<p class="note" style="margin:0">还没有动态，发布第一条吧。</p>') + "</div>";
   },

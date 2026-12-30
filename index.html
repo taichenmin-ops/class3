@@ -8,7 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="三班学习空间">
 <title>初三三班 · 学习空间</title>
-<link rel="stylesheet" href="assets/app.css?v=73c9132804">
+<link rel="stylesheet" href="assets/app.css?v=3">
+<link rel="stylesheet" href="assets/family.css?v=3">
 </head>
 <body>
 
@@ -23,23 +24,38 @@
     </div>
     <div>
       <h1>看见每一次<br><em>努力与进步</em></h1>
-      <p>考试成绩、作业等级、订正过关和班级动态，都在这里，老师更新后自动同步。</p>
+      <p>考试成绩、作业、订正和森林都在这里，老师更新后自动同步。</p>
     </div>
   </div>
   <div class="login-panel">
     <form class="login-card" id="loginForm" autocomplete="off">
       <div class="seg" id="modeSeg">
-        <button type="button" class="on" data-mode="student">学生 / 家长</button>
+        <button type="button" class="on" data-mode="student">学生</button>
+        <button type="button" data-mode="parent">家长</button>
         <button type="button" data-mode="teacher">老师</button>
       </div>
       <h2 id="loginTitle">欢迎回来</h2>
-      <p class="sub" id="loginSub">请输入学生的 18 位身份证号</p>
+      <p class="sub" id="loginSub">用学生的身份证号登录</p>
       <div id="studentFields">
         <div class="field">
           <label for="idInput">学生身份证号</label>
-          <input class="input num" type="text" id="idInput" maxlength="18" placeholder="18 位身份证号" autocapitalize="characters" spellcheck="false">
+          <input class="input num" type="text" id="idInput" maxlength="18" placeholder="18 位身份证号" autocapitalize="characters" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="spInput">密码</label>
+          <input class="input" type="password" id="spInput" maxlength="40" placeholder="第一次登录：身份证后六位" autocomplete="off">
         </div>
         <label class="check"><input type="checkbox" id="remember"> 在这台设备上记住登录</label>
+      </div>
+      <div id="newFields" class="hidden">
+        <div class="field">
+          <label for="np1">新密码</label>
+          <input class="input" type="password" id="np1" maxlength="40" placeholder="6 位以上，不能是身份证后六位" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="np2">再输一次</label>
+          <input class="input" type="password" id="np2" maxlength="40" placeholder="和上面一样" autocomplete="new-password">
+        </div>
       </div>
       <div id="teacherFields" class="hidden">
         <div class="field">
@@ -56,7 +72,7 @@
         <span id="loginBtnText">进入</span><span class="arrows">› › ›</span>
       </button>
       <div class="err" id="loginErr"></div>
-      <div class="fine" id="loginFine">每位同学只能看到自己的数据，数据全程加密。<br>在公用设备上请不要勾选“记住登录”。</div>
+      <div class="fine" id="loginFine">学生和家长各用各的密码，互不相通。<br>忘了密码，请联系老师重置。</div>
     </form>
   </div>
 </section>
@@ -93,6 +109,7 @@
   <nav class="bottombar" id="bottomNav"></nav>
 </div>
 
+<div class="sheet hidden" id="sheet"><div class="sheet-box" id="sheetBox" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast"><span class="y"></span><span id="toastText"></span></div>
 <div class="lightbox hidden" id="lightbox">
   <img id="lbImg" alt="">
@@ -101,6 +118,10 @@
   <button class="nav-r" id="lbNext"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
 </div>
 
-<script src="assets/app.js?v=73c9132804"></script>
+<script src="assets/config.js?v=3"></script>
+<script src="assets/catalog.js?v=3"></script>
+<script src="assets/rules.js?v=3"></script>
+<script src="assets/family.js?v=3"></script>
+<script src="assets/app.js?v=3"></script>
 </body>
 </html>
